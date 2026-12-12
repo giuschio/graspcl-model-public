@@ -90,9 +90,9 @@ python -m pip install -e .
 Download one of the ready-to-use continual-learning modules before running the
 examples:
 
-- [Base pretrained checkpoint](https://drive.google.com/file/d/1NmVhcZmMaN-iJYRQDLghj34PMBtEPA8v/view?usp=sharing),
+- [Base pretrained checkpoint](https://www.research-collection.ethz.ch/bitstreams/c86f52ad-5537-4bc2-a158-61cf358bf167/download),
   representing the model before online feedback; or
-- [Adapted checkpoint](https://drive.google.com/file/d/1fDHUEpCshSCfK9AyjLpG6SmaPak9naQ-/view?usp=sharing),
+- [Adapted checkpoint](https://www.research-collection.ethz.ch/bitstreams/0425d6f5-62b3-4d61-ba08-851988fdf005/download),
   an alternative that has already undergone online adaptation.
 
 ### Inference
