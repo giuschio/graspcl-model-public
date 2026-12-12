@@ -210,7 +210,7 @@ changing only `width` is not sufficient.
 
 The PyBullet-generated dataset used to train the base model is available here:
 
-- [PyBullet-generated training dataset](https://drive.google.com/file/d/1v-lhZYan9TlCWyW2Fr1JODtZoZu-6mw2/view?usp=sharing)
+- [PyBullet-generated training dataset](https://www.research-collection.ethz.ch/bitstreams/be954186-f050-49c1-a8f5-09dc92fa366f/download)
 
 Training expects one directory per scene. Scene directories are naturally
 sorted and split 60%/20%/20% into training, validation, and test sets. Each
