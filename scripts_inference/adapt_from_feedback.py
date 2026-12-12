@@ -24,8 +24,14 @@ def main():
     args = parser.parse_args()
 
     pointcloud = o3d.io.read_point_cloud(args.pointcloud_path)
+    # Optionally replace None with a boolean mask aligned with pointcloud.points.
+    segmentation_mask = None
     cl_module = ContinualLearningModule.load_copy(args.cl_module_path, args.output_path, device="cuda")
-    grasps = cl_module.predict(pointcloud_w_table=pointcloud, object_type=args.object_type)
+    grasps = cl_module.predict(
+        pointcloud_w_table=pointcloud,
+        object_type=args.object_type,
+        segmentation_mask=segmentation_mask,
+    )
     if not grasps:
         print("No grasps found.")
         return

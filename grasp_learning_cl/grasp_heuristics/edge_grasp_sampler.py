@@ -47,6 +47,7 @@ class EdgeGraspSampler:
         cloud_collisions: None,
         n_grasps: int,
         debug: bool = False,
+        sampling_mask=None,
     ) -> list[dict]:
         """Sample grasps from object geometry and optionally reject colliding poses.
 
@@ -54,6 +55,8 @@ class EdgeGraspSampler:
             cloud_objects: Object-focused point cloud used to generate grasp proposals (e.g. without the table)
             cloud_collisions: Full scene point cloud used for collision checking (full scene cloud, including objects and obstacles). If ``None``, no collision checking is performed inside the sampler.
             n_grasps: Target number of grasps to return.formed inside the sampler.
+            sampling_mask: Optional boolean mask aligned with ``cloud_objects``.
+                Both sampled points defining an edge grasp must be selected.
 
         Returns:
             A list of grasp dictionaries with ``pose``, ``width``, ``point1``,
@@ -73,6 +76,7 @@ class EdgeGraspSampler:
         if not cloud_objects.has_normals():
             raise ValueError("Please estimate cloud normals before putting it in the sampler")
         normals = np.asarray(cloud_objects.normals, dtype=np.float32)
+        eligible_mask = np.ones(len(points), dtype=bool) if sampling_mask is None else np.asarray(sampling_mask, dtype=bool)
 
         tree = cKDTree(points)
         rejection_neighbors = None
@@ -82,8 +86,8 @@ class EdgeGraspSampler:
         table_height = self._resolve_table_height(points)
 
         max_attempts = max(20 * int(n_grasps), 100)
-        active_mask = np.ones(points.shape[0], dtype=bool)
-        active_indices = np.arange(points.shape[0], dtype=np.int32)
+        active_mask = eligible_mask
+        active_indices = np.flatnonzero(active_mask).astype(np.int32)
 
         for attempt_n in range(max_attempts):
             if len(grasps) >= n_grasps:

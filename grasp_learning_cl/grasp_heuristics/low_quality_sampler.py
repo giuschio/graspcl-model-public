@@ -31,13 +31,15 @@ class LowQualitySampler:
         self.collision_checker = CollisionChecker()
 
     @torch.no_grad()
-    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False) -> list[dict]:
+    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False, sampling_mask=None) -> list[dict]:
         """Sample grasps from object geometry and optionally reject colliding poses.
 
         Args:
             cloud_objects: Object-focused point cloud used to generate grasp proposals (e.g. without the table)
             cloud_collisions: Full scene point cloud used for collision checking (full scene cloud, including objects and obstacles). If ``None``, no collision checking is performed inside the sampler.
             n_grasps: Target number of grasps to return.formed inside the sampler.
+            sampling_mask: Optional boolean mask aligned with ``cloud_objects``;
+                both sampled points defining a candidate must be selected.
         """
         start_time = time.perf_counter()
         if cloud_objects is None:
@@ -49,6 +51,10 @@ class LowQualitySampler:
         num_points = points.shape[0]
         if num_points < 2:
             return []
+        eligible_mask = np.ones(num_points, dtype=bool) if sampling_mask is None else np.asarray(sampling_mask, dtype=bool)
+        eligible_indices = np.flatnonzero(eligible_mask)
+        if len(eligible_indices) < 2:
+            return []
 
         tree = cKDTree(points)
         target_grasps = int(n_grasps)
@@ -59,11 +65,11 @@ class LowQualitySampler:
             if len(grasps) >= target_grasps:
                 break
 
-            p1_idx = int(self.rng.integers(num_points))
+            p1_idx = int(self.rng.choice(eligible_indices))
             p1 = points[p1_idx]
 
             neighbor_idx = tree.query_ball_point(p1, r=self.max_grasp_width)
-            neighbor_idx = [idx for idx in neighbor_idx if idx != p1_idx]
+            neighbor_idx = [idx for idx in neighbor_idx if idx != p1_idx and eligible_mask[idx]]
             if not neighbor_idx:
                 continue
 

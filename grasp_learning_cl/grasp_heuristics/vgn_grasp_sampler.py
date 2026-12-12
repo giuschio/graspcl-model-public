@@ -13,13 +13,14 @@ class VGNGraspSampler:
         self.rng = np.random.default_rng(None)
         self.collision_checker = CollisionChecker()
 
-    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False) -> list[dict]:
+    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False, sampling_mask=None) -> list[dict]:
         """Sample grasps from object geometry and optionally reject colliding poses.
 
         Args:
             cloud_objects: Object-focused point cloud used to generate grasp proposals (e.g. without the table)
             cloud_collisions: Full scene point cloud used for collision checking (full scene cloud, including objects and obstacles). If ``None``, no collision checking is performed inside the sampler.
             n_grasps: Target number of grasps to return.formed inside the sampler.
+            sampling_mask: Optional boolean mask aligned with ``cloud_objects``.
         """
         start_time = time.perf_counter()
         if cloud_objects is None:
@@ -34,6 +35,10 @@ class VGNGraspSampler:
         if not cloud_objects.has_normals():
             raise ValueError("Please estimate cloud normals before putting it in the sampler")
         normals = np.asarray(cloud_objects.normals, dtype=np.float32)
+        eligible_mask = np.ones(len(points), dtype=bool) if sampling_mask is None else np.asarray(sampling_mask, dtype=bool)
+        eligible_indices = np.flatnonzero(eligible_mask)
+        if len(eligible_indices) == 0:
+            return []
 
         grasps: list[dict] = []
         max_attempts = max(20 * int(n_grasps), 100)
@@ -42,7 +47,7 @@ class VGNGraspSampler:
             if len(grasps) >= n_grasps:
                 break
 
-            idx = int(self.rng.choice(len(points)))
+            idx = int(self.rng.choice(eligible_indices))
             point = points[idx]
             normal = self._normalize(normals[idx])
             if normal is None:

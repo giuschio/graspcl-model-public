@@ -105,7 +105,13 @@ class GraspRecallModuleRegistrationBase(ABC):
         debug: bool = False,
         max_matches_per_template: Optional[int] = None,
         max_total_time_ms: Optional[float] = None,
+        sampling_mask: Optional[np.ndarray] = None,
     ) -> List[Dict[str, Any]]:
+        """Recall grasps, optionally restricting feature matches to selected points.
+
+        The mask is aligned with ``pointcloud_no_table``. ICP refinement still
+        uses ``pointcloud_w_table`` so surrounding geometry remains available.
+        """
         if not isinstance(pointcloud_no_table, o3d.geometry.PointCloud):
             print("pointcloud_no_table must be an Open3D PointCloud")
             return []
@@ -120,7 +126,14 @@ class GraspRecallModuleRegistrationBase(ABC):
             max_matches_per_template = 10
 
         # Feature matching always happens on the no-table cloud.
-        scene_feature_cloud = pointcloud_no_table
+        if sampling_mask is None:
+            scene_feature_cloud = pointcloud_no_table
+        else:
+            sampling_mask = np.asarray(sampling_mask, dtype=bool)
+            selected_indices = np.flatnonzero(sampling_mask)
+            if len(selected_indices) == 0:
+                return []
+            scene_feature_cloud = pointcloud_no_table.select_by_index(selected_indices.tolist())
         # ICP refinement always happens on the with-table cloud.
         scene_icp_cloud = pointcloud_w_table
 

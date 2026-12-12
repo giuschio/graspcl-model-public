@@ -19,7 +19,8 @@ class SideEdgeGraspSampler:
         self.rng = np.random.default_rng(None)
         self.collision_checker = CollisionChecker()
 
-    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False) -> list[dict]:
+    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False, sampling_mask=None) -> list[dict]:
+        """Sample side-edge grasps from eligible visible contact points."""
         start_time = time.perf_counter()
         if cloud_objects is None:
             return []
@@ -33,18 +34,24 @@ class SideEdgeGraspSampler:
         if not cloud_objects.has_normals():
             raise ValueError("Please estimate cloud normals before putting it in the sampler")
         normals = np.asarray(cloud_objects.normals, dtype=np.float32)
+        eligible_mask = np.ones(len(points), dtype=bool) if sampling_mask is None else np.asarray(sampling_mask, dtype=bool)
 
         table_height = float(points[:, 2].min() + 1e-3)
         mask = points[:, 2] > table_height
         points = points[mask]
         normals = normals[mask]
+        eligible_mask = eligible_mask[mask]
         if points.shape[0] < 1:
             return []
 
         orthogonal_mask = self._filter_normals_orthogonal_to_z(normals)
         points = points[orthogonal_mask]
         normals = normals[orthogonal_mask]
+        eligible_mask = eligible_mask[orthogonal_mask]
         if points.shape[0] < 1:
+            return []
+        eligible_indices = np.flatnonzero(eligible_mask)
+        if len(eligible_indices) == 0:
             return []
 
         grasps: list[dict] = []
@@ -56,7 +63,7 @@ class SideEdgeGraspSampler:
             if len(grasps) >= n_grasps:
                 break
 
-            grasp = self._sample_single_grasp(points, normals, active_table_height)
+            grasp = self._sample_single_grasp(points, normals, active_table_height, eligible_indices)
             if grasp is not None and (cloud_collisions_ds is None or self.collision_checker.is_collision_free(cloud_collisions_ds, grasp)):
                 grasps.append(grasp)
 
@@ -72,8 +79,9 @@ class SideEdgeGraspSampler:
         points: np.ndarray,
         normals: np.ndarray,
         table_height: float,
+        eligible_indices: np.ndarray,
     ) -> dict | None:
-        contact_idx = int(self.rng.integers(points.shape[0]))
+        contact_idx = int(self.rng.choice(eligible_indices))
         contact_point = points[contact_idx]
         y_axis = -1.0 * self._normalize(normals[contact_idx])
         if y_axis is None:

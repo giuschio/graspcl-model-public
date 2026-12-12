@@ -11,7 +11,8 @@ class TableFilter:
     def __call__(
         self,
         pcd: o3d.geometry.PointCloud,
-        debug: bool = False
+        debug: bool = False,
+        return_indices: bool = False,
     ):
         """
         Remove table using RANSAC plane + global height & normal thresholds.
@@ -20,9 +21,21 @@ class TableFilter:
         - dist < 0            -> remove
         - 0 <= dist <= h      -> remove if normal ~ plane normal
         - dist > h            -> keep
+
+        Args:
+            pcd: Full scene point cloud.
+            debug: Print the detected table and filtering statistics.
+            return_indices: Also return the retained indices into the original
+                point cloud. This keeps external per-point data, such as a
+                segmentation mask, aligned after all outlier-removal stages.
+
+        Returns:
+            The filtered point cloud, or ``(point_cloud, original_indices)``
+            when ``return_indices`` is true.
         """
+        original_indices = np.arange(len(pcd.points), dtype=np.int64)
         if len(pcd.points) < 3:
-            return pcd
+            return (pcd, original_indices) if return_indices else pcd
 
         # --- RANSAC plane ---
         plane_model, _ = pcd.segment_plane(
@@ -56,23 +69,26 @@ class TableFilter:
         before_count = pts.shape[0]
         after_count = keep_idx.shape[0]
         pcd = pcd.select_by_index(keep_idx)
+        original_indices = original_indices[keep_idx]
 
         if len(pcd.points) < 2:
-            return pcd
+            return (pcd, original_indices) if return_indices else pcd
 
         nearest_neighbor_distances = pcd.compute_nearest_neighbor_distance()
         if len(nearest_neighbor_distances) == 0:
-            return pcd
+            return (pcd, original_indices) if return_indices else pcd
 
         implied_voxel_size = np.median(nearest_neighbor_distances)
         if not np.isfinite(implied_voxel_size) or implied_voxel_size <= 0:
-            return pcd
+            return (pcd, original_indices) if return_indices else pcd
 
-        pcd, _ = pcd.remove_statistical_outlier(20, 2.0)
+        pcd, inlier_idx = pcd.remove_statistical_outlier(20, 2.0)
+        original_indices = original_indices[np.asarray(inlier_idx, dtype=np.int64)]
         if len(pcd.points) < 12:
-            return pcd
+            return (pcd, original_indices) if return_indices else pcd
 
-        pcd, _ = pcd.remove_radius_outlier(12, 5 * implied_voxel_size)
+        pcd, inlier_idx = pcd.remove_radius_outlier(12, 5 * implied_voxel_size)
+        original_indices = original_indices[np.asarray(inlier_idx, dtype=np.int64)]
 
         if debug:
             table_height = float("nan")
@@ -88,4 +104,4 @@ class TableFilter:
                 )
             )
 
-        return pcd
+        return (pcd, original_indices) if return_indices else pcd

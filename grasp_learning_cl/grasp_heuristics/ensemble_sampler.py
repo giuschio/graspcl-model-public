@@ -22,7 +22,8 @@ class EnsembleSampler:
         self.sampler_keys = list(sampler_keys)
         self.samplers = [self._make_sampler(key) for key in self.sampler_keys]
 
-    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False) -> list[dict]:
+    def __call__(self, cloud_objects, cloud_collisions: None, n_grasps: int, debug: bool = False, sampling_mask=None) -> list[dict]:
+        """Run every child sampler, forwarding the optional point eligibility mask."""
         start_time = time.perf_counter()
         if n_grasps <= 0:
             return []
@@ -41,6 +42,7 @@ class EnsembleSampler:
                     cloud_collisions=cloud_collisions,
                     n_grasps=sampler_grasps,
                     debug=debug,
+                    sampling_mask=sampling_mask,
                 )
             )
 

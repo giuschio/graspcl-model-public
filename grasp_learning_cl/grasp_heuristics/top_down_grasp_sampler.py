@@ -67,6 +67,7 @@ class TopDownGraspSampler:
         cloud_collisions: None,
         n_grasps: int,
         debug: bool = False,
+        sampling_mask=None,
     ) -> list[dict]:
         """Sample grasps from object geometry and optionally reject colliding poses.
 
@@ -74,6 +75,8 @@ class TopDownGraspSampler:
             cloud_objects: Object-focused point cloud used to generate grasp proposals (e.g. without the table)
             cloud_collisions: Full scene point cloud used for collision checking (full scene cloud, including objects and obstacles). If ``None``, no collision checking is performed inside the sampler.
             n_grasps: Target number of grasps to return.formed inside the sampler.
+            sampling_mask: Optional boolean mask aligned with ``cloud_objects``;
+                both sampled points defining a candidate must be selected.
         """
         start_time = time.perf_counter()
         if cloud_objects is None:
@@ -82,17 +85,20 @@ class TopDownGraspSampler:
         cloud_collisions_ds = None if cloud_collisions is None else self.collision_checker.downsample_pointcloud(cloud_collisions)
 
         points = np.asarray(cloud_objects.points, dtype=np.float32)
+        eligible_mask = np.ones(len(points), dtype=bool) if sampling_mask is None else np.asarray(sampling_mask, dtype=bool)
         if points.shape[0] < 2:
             return []
 
         table_height = float(points[:, 2].min() + 1e-3)
         mask = points[:, 2] > table_height
         points = points[mask]
+        eligible_mask = eligible_mask[mask]
         if points.shape[0] < 2:
             return []
 
         mask = filter_top_layer_vectorized(points, 0.05, 0.025)
         points = points[mask]
+        eligible_mask = eligible_mask[mask]
         if points.shape[0] < 2:
             return []
 
@@ -102,8 +108,8 @@ class TopDownGraspSampler:
             rejection_neighbors = tree.query_ball_point(points, r=self.rejection_radius)
         grasps: list[dict] = []
         max_attempts = max(20 * int(n_grasps), 100)
-        active_mask = np.ones(points.shape[0], dtype=bool)
-        active_indices = np.arange(points.shape[0], dtype=np.int32)
+        active_mask = eligible_mask
+        active_indices = np.flatnonzero(active_mask).astype(np.int32)
 
         for attempt_n in range(max_attempts):
             if len(grasps) >= n_grasps:

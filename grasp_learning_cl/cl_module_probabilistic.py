@@ -420,7 +420,8 @@ class ContinualLearningModule:
         use_recall: bool = True,
         use_sampler: bool = True,
         use_scoring: bool = True,
-        debug: bool = False
+        debug: bool = False,
+        segmentation_mask: Optional[np.ndarray] = None,
     ) -> list:
         """
         Generate grasp proposals for a scene, optionally score them, and return filtered results.
@@ -437,6 +438,10 @@ class ContinualLearningModule:
             use_sampler: Whether to use the pretrained grasp sampler.
             use_scoring: Whether to run the grasp scoring module. If ``False``, all
                 grasps receive a default score of ``1.0``.
+            segmentation_mask: Optional boolean or 0/1 array aligned with
+                ``pointcloud_w_table``. Only selected points may define grasp
+                candidates; full-scene geometry remains available for collision
+                checks, scoring, and recall refinement.
 
         Returns:
             List of grasp proposal dictionaries enriched with features and scores, sorted
@@ -461,8 +466,15 @@ class ContinualLearningModule:
         recalled_grasp_proposals: list = []
         pretrained_grasp_proposals: list = []
 
-        pointcloud_w_table = pointcloud_w_table
-        pointcloud_no_table = self.table_filter(pointcloud_w_table)
+        if segmentation_mask is not None:
+            segmentation_mask = np.asarray(segmentation_mask, dtype=bool)
+
+        pointcloud_no_table, retained_indices = self.table_filter(
+            pointcloud_w_table, return_indices=True
+        )
+        sampling_mask = (
+            None if segmentation_mask is None else segmentation_mask[retained_indices]
+        )
 
         t0 = time.perf_counter()
         if use_recall and self.grasp_recall_module_object is not None:
@@ -474,7 +486,8 @@ class ContinualLearningModule:
                 grasp_type,
                 max_matches_per_template=10,
                 max_total_time_ms=1000,
-                debug=False)
+                debug=False,
+                sampling_mask=sampling_mask)
             for grasp in object_recall_proposals:
                 grasp["proposal_source"] = "recall_object"
             recalled_grasp_proposals.extend(object_recall_proposals)
@@ -492,7 +505,8 @@ class ContinualLearningModule:
                 grasp_type,
                 max_matches_per_template=30,
                 max_total_time_ms=1000,
-                debug=False)
+                debug=False,
+                sampling_mask=sampling_mask)
             for grasp in patch_recall_proposals:
                 grasp["proposal_source"] = "recall_patch"
             recalled_grasp_proposals.extend(patch_recall_proposals)
@@ -507,7 +521,8 @@ class ContinualLearningModule:
                 cloud_objects=pointcloud_no_table,
                 cloud_collisions=pointcloud_w_table,
                 n_grasps=512,
-                debug=debug)
+                debug=debug,
+                sampling_mask=sampling_mask)
             for grasp in external_proposals:
                 grasp["proposal_source"] = "sampler"
             pretrained_grasp_proposals.extend(external_proposals)
